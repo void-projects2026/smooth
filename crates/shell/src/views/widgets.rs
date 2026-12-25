@@ -76,7 +76,11 @@ pub fn draw(ui: &mut Ui, w: &What) {
             top(ui, a, true);
         }
         Island::Cpu => {
-            title(ui, &mut a, tr("Processor"), "");
+            let mut head = a.cut_top(24.0);
+            ui.icon_button(head.cut_right(24.0).center(22.0, 22.0), g::RESTART, tr("Restart the PC"), Act::Session(Session::Restart));
+            head.cut_right(8.0);
+            ui.text(tr("Processor"), head, 15.0, 600, c.text);
+            a.cut_top(6.0);
             let mut r = a.cut_top(80.0);
             a.cut_top(12.0);
             ui.card(r);
