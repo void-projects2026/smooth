@@ -250,6 +250,15 @@ pub fn earn_foreground() {
     }
 }
 
+/// Minimises every window, as the Windows taskbar's "show desktop" corner does.
+pub fn show_desktop() {
+    unsafe {
+        if let Ok(shell) = CoCreateInstance::<_, windows::Win32::UI::Shell::IShellDispatch>(&windows::Win32::UI::Shell::Shell, None, CLSCTX_LOCAL_SERVER) {
+            let _ = shell.ToggleDesktop();
+        }
+    }
+}
+
 pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
     let r = std::thread::Builder::new().name(name.into()).stack_size(512 * 1024).spawn(move || unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);

@@ -310,6 +310,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(7.0);
                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
             });
+            let sun = (6..18).contains(&(minutes(st.now) / 60));
+            chunk(f, tr("Show desktop"), tr(if sun { "Day" } else { "Night" }).to_string(), Act::ShowDesktop, &mut |f| {
+                f.icon(if sun { g::SUN } else { g::NIGHT }, 14.0, c.dim);
+            });
             f.gap(6.0);
             return;
         }

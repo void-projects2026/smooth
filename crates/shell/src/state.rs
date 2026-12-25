@@ -220,6 +220,8 @@ pub enum Act {
     ColorPicker,
     Quit,
     RestartExplorer,
+    /// Minimise every window, as the Windows taskbar's "show desktop" corner does.
+    ShowDesktop,
 }
 
 #[derive(Clone, Debug, PartialEq)]
