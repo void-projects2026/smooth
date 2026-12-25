@@ -365,6 +365,8 @@ pub struct State {
     pub mixer: bool,
     pub net: os::net::Net,
     pub battery: Option<os::power::Battery>,
+    /// The language of the keyboard layout now in front, as an uppercase ISO 639-1 code (e.g. "EN", "AR").
+    pub keyboard_lang: String,
     pub screens: Vec<os::power::Screen>,
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
@@ -455,6 +457,7 @@ impl State {
             mixer: false,
             net: Default::default(),
             battery: None,
+            keyboard_lang: String::new(),
             screens: vec![],
             mode: None,
             plans: vec![],
