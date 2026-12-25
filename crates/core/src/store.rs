@@ -113,6 +113,41 @@ impl ScreenTime {
     }
 }
 
+/// A stretch of time the machine was up, with how much it has moved over the network.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct NetSession {
+    /// Seconds since 1970 at which this stretch began (the machine's boot time then).
+    pub at: i64,
+    pub bytes: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct NetHistory {
+    /// The stretch the machine is in right now, kept here so the total survives a restart of
+    /// this program; only a real restart or wake of Windows (a changed `at`) moves it to `sessions`.
+    pub current: NetSession,
+    pub sessions: Vec<NetSession>,
+}
+impl NetHistory {
+    const CAP: usize = 60;
+    /// Called with the boot time Windows reports now and the bytes moved since the last call.
+    /// Moves the stretch kept in `current` to `sessions` first, if the boot time has moved on.
+    pub fn sample(&mut self, boot_at: i64, delta_bytes: u64) {
+        if self.current.at != boot_at {
+            if self.current.at != 0 && self.current.bytes > 0 {
+                self.sessions.push(self.current.clone());
+                self.sessions.sort_by_key(|s| s.at);
+                let n = self.sessions.len();
+                if n > Self::CAP {
+                    self.sessions.drain(..n - Self::CAP);
+                }
+            }
+            self.current = NetSession { at: boot_at, bytes: 0 };
+        }
+        self.current.bytes += delta_bytes;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,6 +180,18 @@ mod tests {
         }
         let _ = std::fs::remove_file(&p);
         let _ = std::fs::remove_file(&bad);
+    }
+    #[test]
+    fn net_history_keeps_a_cap_of_finished_sessions() {
+        let mut h = NetHistory::default();
+        for boot in 0..70 {
+            // A few samples within the same stretch grow it; a new boot time starts the next one.
+            h.sample(boot, 10);
+            h.sample(boot, 20);
+        }
+        assert_eq!(h.sessions.len(), NetHistory::CAP);
+        assert_eq!((h.sessions.first().unwrap().at, h.sessions.last().unwrap().at), (9, 68));
+        assert_eq!((h.current.at, h.current.bytes), (69, 20));
     }
     #[test]
     fn screen_time() {

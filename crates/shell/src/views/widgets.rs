@@ -28,7 +28,11 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
         }
         What::Widget(i) => match i {
             Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
-            Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
+            Island::System => (340.0, PAD * 2.0 + 30.0 + 3.0 * 92.0),
+            Island::Network => {
+                let hist = st.net_history.sessions.len().min(4);
+                (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0 + 10.0 + 20.0 + if hist > 0 { 4.0 + 16.0 + hist as f32 * 20.0 } else { 0.0 })
+            }
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
@@ -113,6 +117,28 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 ui.text(l, rect(r.x + 28.0, r.y + 11.0, r.w - 34.0, 18.0), 12.0, 400, c.dim);
                 ui.text(&speed(v), rect(r.x + 14.0, r.y + 31.0, r.w - 20.0, 22.0), 15.0, 600, c.text);
             }
+            a.cut_top(10.0);
+            ui.text(&format!("{}: {}", tr("Since last start"), bytes(st.net_history.current.bytes)), a.cut_top(20.0), 12.5, 600, c.dim);
+            if !st.net_history.sessions.is_empty() {
+                a.cut_top(4.0);
+                ui.text(tr("Past sessions"), a.cut_top(16.0), 11.5, 600, c.faint);
+                for s in st.net_history.sessions.iter().rev().take(4) {
+                    let mut row = a.cut_top(20.0);
+                    let day = Date::of(smooth_platform::util::to_local(s.at));
+                    ui.right(&bytes(s.bytes), row.cut_right(90.0), 12.0, 600, c.dim);
+                    ui.text(&smooth_core::i18n::long_date(day), row, 12.0, 400, c.text);
+                }
+            }
+        }
+        Island::System => {
+            title(ui, &mut a, tr("System"), "");
+            let s = &st.stats;
+            let mem = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
+            big(ui, &mut a, mem, &format!("{}: {} / {}", tr("Memory"), bytes(s.mem_used), bytes(s.mem_total)));
+            big(ui, &mut a, s.cpu, tr("Processor"));
+            let d = s.disks.first().cloned().unwrap_or_default();
+            let disk = if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 };
+            big(ui, &mut a, disk, &format!("{}: {} {}", tr("Disks"), bytes(d.free), tr("free")));
         }
         Island::Disk => {
             title(ui, &mut a, tr("Disks"), "");

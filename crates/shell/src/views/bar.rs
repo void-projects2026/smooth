@@ -91,7 +91,11 @@ fn detail(st: &State, i: Island) -> String {
             DiskShows::Free => format!("{}: {} {}", d.letter, bytes(d.free), tr("free")),
             DiskShows::Activity => format!("{}: {} {}", d.letter, percent(d.busy), tr("active")),
         }),
-        Island::Network => format!("{} {}, {} {}", tr("Download"), speed(s.down), tr("Upload"), speed(s.up)),
+        Island::System => {
+            let mem = if s.mem_total > 0 { percent(s.mem_used as f32 / s.mem_total as f32) } else { String::new() };
+            format!("{} {}, {} {}, {} {}", tr("Memory"), mem, tr("Processor"), percent(s.cpu), tr("Disks"), s.disks.first().map_or(String::new(), |d| bytes(d.free)))
+        }
+        Island::Network => format!("{} {}, {} {}, {}: {}", tr("Download"), speed(s.down), tr("Upload"), speed(s.up), tr("Since last start"), bytes(st.net_history.current.bytes)),
         Island::Ai => {
             let all: Vec<_> = on_bar(st).map(|(p, w)| format!("{} {}", p.name, percent(st.cfg.ai.shown(w.used / 100.0)))).collect();
             let what = if st.cfg.ai.count == Count::Left && !all.is_empty() { format!("{} ", tr("Left:")) } else { String::new() };
@@ -130,6 +134,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Memory => w("Memory"),
         Island::Cpu => w("Processor"),
         Island::Disk => w("Disks"),
+        Island::System => w("System"),
         Island::Network => w("Network"),
         Island::Ai => w("AI limits"),
         Island::Github => w("GitHub"),
@@ -375,6 +380,17 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
             }
         }
+        Island::System => {
+            let s = &st.stats;
+            let mem = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
+            gauge(f, mem, g::MEMORY);
+            f.gap(6.0);
+            gauge(f, s.cpu, g::CPU);
+            f.gap(6.0);
+            let d = s.disks.first().cloned().unwrap_or_default();
+            let disk = if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 };
+            gauge(f, disk, g::DISK);
+        }
         Island::Network => {
             for (glyph, v) in [('↓', st.stats.down), ('↑', st.stats.up)] {
                 f.text(&glyph.to_string(), 13.0, 600, c.accent);
@@ -382,6 +398,8 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.sized(&speed(v), "88.8 MB/s", 12.5, 400, c.text);
                 f.gap(if glyph == '↓' { 8.0 } else { 0.0 });
             }
+            f.gap(8.0);
+            f.sized(&bytes(st.net_history.current.bytes), "888.8 GB", 12.0, 400, c.dim);
         }
         Island::Ai => {
             let mut any = false;
