@@ -107,6 +107,7 @@ pub struct Unsaved {
     pub own: bool,
     pub stash: bool,
     pub screen: bool,
+    pub net_history: bool,
 }
 
 /// Something is being started. Until its window comes, the keyboard stays where it was, and that may be
@@ -242,6 +243,7 @@ impl App {
         st.own = store::load(&file("events.json"));
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
+        st.net_history = store::load(&file("net_history.json"));
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
@@ -461,7 +463,7 @@ impl App {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
         };
-        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
+        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::System | Island::Network);
         let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
@@ -906,6 +908,17 @@ impl App {
                 while st.traffic.len() > 60 {
                     st.traffic.pop_front();
                 }
+                // A delta since the last sample, so a reset of the adapter's own counters (a
+                // reconnect, say) cannot look like negative traffic or quietly lose the rest.
+                let total = (s.total_down, s.total_up);
+                if let Some((ld, lu)) = st.net_last_total {
+                    let delta = total.0.saturating_sub(ld) + total.1.saturating_sub(lu);
+                    let boot_at = smooth_platform::stats::boot_time(smooth_platform::util::now());
+                    st.net_history.sample(boot_at, delta);
+                    self.unsaved.net_history = true;
+                    self.after(Tick::Save, 60_000);
+                }
+                st.net_last_total = Some(total);
                 st.stats = s;
                 if let Some(t) = top {
                     st.top = t;
@@ -1548,7 +1561,7 @@ impl App {
                 self.st.screen_day = 0;
                 self.screen_time();
             }
-            What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::Network) => {
+            What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::System | Island::Network) => {
                 self.st.top.clear();
                 self.later(Tick::Stats, 0);
             }
@@ -1982,6 +1995,9 @@ impl App {
         }
         if u.screen {
             ok &= store::save(&file("screen.json"), &st.screen).is_ok();
+        }
+        if u.net_history {
+            ok &= store::save(&file("net_history.json"), &st.net_history).is_ok();
         }
         if !ok {
             // The disk may be full or busy; what is not written yet is not forgotten.

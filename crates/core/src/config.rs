@@ -90,6 +90,10 @@ pub enum Island {
     Memory,
     Cpu,
     Disk,
+    /// Memory, CPU and disk together, as small gauges side by side. The default now
+    /// uses this instead of the three separate islands above, which stay around only
+    /// so older configs that still name them keep loading.
+    System,
     Network,
     Ai,
     Github,
@@ -99,7 +103,7 @@ pub enum Island {
 
 impl Island {
     pub const ALL: &'static [Island] =
-        &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper];
+        &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::System, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
@@ -285,7 +289,7 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
-            order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
+            order: vec![System, Status, Pill, Apps, Ai],
             all_screens: true,
             hide: Hide::Never,
             reserve_space: true,

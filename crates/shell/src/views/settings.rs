@@ -175,6 +175,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Memory => tr("Memory"),
         Island::Cpu => tr("Processor"),
         Island::Disk => tr("Disks"),
+        Island::System => tr("System"),
         Island::Network => tr("Network"),
         Island::Ai => tr("AI limits"),
         Island::Github => "GitHub",
@@ -238,7 +239,9 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("Islands"));
             l.note(tr("Drag islands along the bar to arrange them."));
-            for i in Island::ALL.iter().copied().filter(|i| !i.fixed()) {
+            // Memory, Cpu and Disk stay in Island::ALL only so old configs that still name them
+            // keep loading; System replaced them here, so they are left out of this picker.
+            for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && !matches!(i, Island::Memory | Island::Cpu | Island::Disk)) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }

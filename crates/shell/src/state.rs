@@ -387,6 +387,10 @@ pub struct State {
     pub todos: Vec<Todo>,
     pub stash: Stash,
     pub screen: ScreenTime,
+    pub net_history: smooth_core::store::NetHistory,
+    /// The adapter's own counters at the last sample, so the next one can be turned into bytes
+    /// moved since then; `None` until the first sample of this run.
+    pub net_last_total: Option<(u64, u64)>,
     pub accounts: Vec<Plan>,
     pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
@@ -468,6 +472,8 @@ impl State {
             todos: vec![],
             stash: Default::default(),
             screen: Default::default(),
+            net_history: Default::default(),
+            net_last_total: None,
             accounts: vec![],
             found: Default::default(),
             github: vec![],
