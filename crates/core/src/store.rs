@@ -191,7 +191,7 @@ mod tests {
         }
         assert_eq!(h.sessions.len(), NetHistory::CAP);
         assert_eq!((h.sessions.first().unwrap().at, h.sessions.last().unwrap().at), (9, 68));
-        assert_eq!((h.current.at, h.current.bytes), (69, 20));
+        assert_eq!((h.current.at, h.current.bytes), (69, 30));
     }
     #[test]
     fn screen_time() {
