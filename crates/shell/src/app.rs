@@ -933,12 +933,12 @@ impl App {
                 // A delta since the last sample, so a reset of the adapter's own counters (a
                 // reconnect, say) cannot look like negative traffic or quietly lose the rest.
                 let total = (s.total_down, s.total_up);
+                let mut save_history = false;
                 if let Some((ld, lu)) = st.net_last_total {
                     let delta = total.0.saturating_sub(ld) + total.1.saturating_sub(lu);
                     let boot_at = smooth_platform::stats::boot_time(smooth_platform::util::now());
                     st.net_history.sample(boot_at, delta);
-                    self.unsaved.net_history = true;
-                    self.after(Tick::Save, 60_000);
+                    save_history = true;
                 }
                 st.net_last_total = Some(total);
                 st.stats = s;
@@ -946,6 +946,10 @@ impl App {
                     st.top = t;
                 }
                 self.dirty |= topic::STATS;
+                if save_history {
+                    self.unsaved.net_history = true;
+                    self.after(Tick::Save, 60_000);
+                }
             }
             Msg::Copied(c) => self.copied(c),
             Msg::Dragged => self.drag_on(),
