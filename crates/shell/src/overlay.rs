@@ -175,14 +175,16 @@ pub struct Overlay {
 }
 
 impl Overlay {
-    pub fn new(gfx: &Rc<Gfx>, st: &State, m: &Monitor) -> Result<Overlay> {
+    /// `boot`: the very first time the bar ever appears on this run, so it can come in with the
+    /// one-time startup entrance instead of just being there (see `boot_in`).
+    pub fn new(gfx: &Rc<Gfx>, st: &State, m: &Monitor, boot: bool) -> Result<Overlay> {
         let (show, input) = win::pair(m.x, m.y, m.w, m.h)?;
-        Self::inside(gfx, st, m, show, input).inspect_err(|_| {
+        Self::inside(gfx, st, m, show, input, boot).inspect_err(|_| {
             win::destroy(input);
             win::destroy(show);
         })
     }
-    fn inside(gfx: &Rc<Gfx>, st: &State, m: &Monitor, show: isize, input: isize) -> Result<Overlay> {
+    fn inside(gfx: &Rc<Gfx>, st: &State, m: &Monitor, show: isize, input: isize, boot: bool) -> Result<Overlay> {
         let scale = m.scale * st.cfg.general.size.factor();
         let c = &gfx.compositor;
         // Not the topmost layer: live pictures of windows go above it.
@@ -225,15 +227,27 @@ impl Overlay {
             shot_flight: None,
             held: None,
             region: vec![],
-            side: Side::Here,
+            // On the very first build we stay off-screen until `boot_in` carries us in; otherwise
+            // there is nothing to wait for, so just be there.
+            side: if boot { Side::Gone } else { Side::Here },
             alone: false,
             unseen: false,
             kept_off: false,
             hide_at: None,
         };
-        win::visible(show, true);
+        // When booting in, `win::visible(show, ..)` is left to `boot_in`'s `wake`, so the window
+        // never shows a fully-formed bar before the entrance has a chance to animate it.
+        win::visible(show, !boot);
         win::visible(input, true);
         Ok(o)
+    }
+    /// The bar's one-time entrance at startup: the native taskbar is already hidden by then, and
+    /// this carries the islands in along the edge as if arriving from the right of the screen,
+    /// reusing the same wave/carry motion used for `step_aside`'s show and hide.
+    pub fn boot_in(&mut self, st: &State, motion: Motion) {
+        if self.side == Side::Gone {
+            self.step_aside(st, motion, Side::Here, Some(self.ctx.w));
+        }
     }
     fn shadow(st: &State) -> f32 {
         if st.pal.dark {
