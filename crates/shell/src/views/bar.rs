@@ -305,6 +305,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             chunk(f, tr("Screenshot"), String::new(), Act::Url("ms-screenclip:".into()), &mut |f| {
                 f.icon(g::PICTURE, 15.0, c.text);
             });
+            if !st.keyboard_lang.is_empty() {
+                chunk(f, tr("Keyboard language"), st.keyboard_lang.clone(), Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
+                    f.sized(&st.keyboard_lang, "AR", 12.5, 600, c.dim);
+                });
+            }
             if let Some(b) = &st.battery {
                 chunk(f, tr("Power"), format!("{}%", b.percent), Act::Toggle(What::Quick(Quick::Power)), &mut |f| {
                     f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });

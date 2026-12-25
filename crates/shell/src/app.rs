@@ -1306,6 +1306,11 @@ impl App {
     /// Step aside on screens where something covers everything; let go of the keys during games.
     pub fn look_around(&mut self) {
         let front = wins::foreground();
+        let lang = wins::keyboard_lang();
+        if lang != self.st.keyboard_lang {
+            self.st.keyboard_lang = lang;
+            self.dirty |= topic::POWER;
+        }
         let mut covered: Vec<isize> = vec![];
         self.reached.clear();
         for s in &self.screens {

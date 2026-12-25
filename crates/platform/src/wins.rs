@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
+use windows::Win32::Globalization::*;
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Storage::EnhancedStorage::*;
@@ -17,6 +18,7 @@ use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::HiDpi::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout;
 use windows::Win32::UI::Shell::PropertiesSystem::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -171,6 +173,23 @@ pub fn pid(h: HWND) -> u32 {
 }
 pub fn exists(h: isize) -> bool {
     unsafe { IsWindow(Some(hwnd(h))).as_bool() }
+}
+/// The language of the keyboard layout of the window in front, as an uppercase ISO 639-1 code (e.g. "EN", "AR").
+pub fn keyboard_lang() -> String {
+    unsafe {
+        let w = GetForegroundWindow();
+        let thread = GetWindowThreadProcessId(w, None);
+        let hkl = GetKeyboardLayout(thread);
+        // The low word of the HKL is the language identifier (LANGID).
+        let langid = (hkl.0 as usize & 0xFFFF) as u32;
+        let mut buf = [0u16; 16];
+        let n = GetLocaleInfoW(langid, LOCALE_SISO639LANGNAME2, Some(&mut buf));
+        if n > 1 {
+            String::from_utf16_lossy(&buf[..n as usize - 1]).to_uppercase()
+        } else {
+            String::new()
+        }
+    }
 }
 pub fn activate(h: isize) {
     unsafe {
