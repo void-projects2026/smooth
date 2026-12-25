@@ -401,6 +401,10 @@ impl App {
                     util::run("explorer.exe", "", false);
                 }
             }),
+            Act::ShowDesktop => {
+                self.close(false);
+                util::thread("show-desktop", util::show_desktop);
+            }
         }
     }
 
