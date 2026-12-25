@@ -143,6 +143,8 @@ pub struct SystemLook {
     pub animations: bool,
     pub h24: bool,
     pub polish: bool,
+    /// The accent colour of Windows as `0xrrggbb`. Programs with moving wallpapers can keep it in step with the picture.
+    pub accent: Option<u32>,
 }
 pub fn system_look() -> SystemLook {
     const P: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
@@ -158,6 +160,8 @@ pub fn system_look() -> SystemLook {
             animations: anim.as_bool(),
             h24,
             polish: windows::Win32::Globalization::GetUserDefaultUILanguage() & 0x3ff == 0x15 || text(&lang).starts_with("pl"),
+            // Kept as 0xaabbggrr.
+            accent: reg_u32(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\DWM", "AccentColor").map(|c| c.swap_bytes() >> 8),
         }
     }
 }
@@ -243,6 +247,15 @@ pub fn reveal(path: &str) {
 pub fn earn_foreground() {
     unsafe {
         SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
+    }
+}
+
+/// Minimises every window, as the Windows taskbar's "show desktop" corner does.
+pub fn show_desktop() {
+    unsafe {
+        if let Ok(shell) = CoCreateInstance::<_, windows::Win32::UI::Shell::IShellDispatch>(&windows::Win32::UI::Shell::Shell, None, CLSCTX_LOCAL_SERVER) {
+            let _ = shell.ToggleDesktop();
+        }
     }
 }
 
