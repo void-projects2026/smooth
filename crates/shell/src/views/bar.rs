@@ -304,22 +304,40 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             chunk(f, tr("Network"), net_now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
                 f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim });
             });
-            chunk(f, tr("Sound"), percent(st.sound.volume), Act::Toggle(What::Quick(Quick::Sound)), &mut |f| {
-                f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
-            });
             chunk(f, tr("Screenshot"), String::new(), Act::Url("ms-screenclip:".into()), &mut |f| {
                 f.icon(g::PICTURE, 15.0, c.text);
             });
-            if !st.keyboard_lang.is_empty() {
-                chunk(f, tr("Keyboard language"), st.keyboard_lang.clone(), Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
-                    f.sized(&st.keyboard_lang, "AR", 12.5, 600, c.dim);
-                });
-            }
             if let Some(b) = &st.battery {
                 chunk(f, tr("Power"), format!("{}%", b.percent), Act::Toggle(What::Quick(Quick::Power)), &mut |f| {
                     f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
                     f.gap(3.0);
                     f.sized(&format!("{}%", b.percent), "88%", 12.5, 400, c.dim);
+                });
+            }
+            // A small pulsing equalizer for the real live system output level (`st.levels`, the
+            // same bands the media pill's wave already dances to). Clicking it opens the sound
+            // quick setting, which already lists every app's session with mute/volume control.
+            // This replaces the old plain volume icon as the bar's sound control. Placed right
+            // before the EN/AR language indicator, which sits right before the clock: live-audio
+            // icon -> language -> clock.
+            chunk(f, tr("Sound"), if st.sound.muted { tr("Muted").to_string() } else { percent(st.sound.volume) }, Act::Open(What::Quick(Quick::Sound)), &mut |f| {
+                f.add(16.0, |ui, r| {
+                    let c = ui.c;
+                    let v = ui.st.levels;
+                    const BARS: usize = 3;
+                    let gap = 2.0;
+                    let bw = (r.w - gap * (BARS as f32 - 1.0)) / BARS as f32;
+                    for (i, b) in v.iter().take(BARS).enumerate() {
+                        let lvl = if ui.st.sound.muted { 0.0 } else { b.clamp(0.0, 1.0) };
+                        let h = (r.h * lvl).max(3.0);
+                        let x = r.x + i as f32 * (bw + gap);
+                        ui.p.fill(rect(x, r.y + r.h - h, bw, h), 1.0, c.accent);
+                    }
+                });
+            });
+            if !st.keyboard_lang.is_empty() {
+                chunk(f, tr("Keyboard language"), st.keyboard_lang.clone(), Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
+                    f.sized(&st.keyboard_lang, "AR", 12.5, 600, c.dim);
                 });
             }
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));

@@ -221,6 +221,8 @@ pub struct App {
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
     quit: bool,
+    /// Set until the first build of the bar: a one-time startup entrance, never again.
+    boot: bool,
 }
 
 pub fn file(name: &str) -> PathBuf {
@@ -312,7 +314,13 @@ impl App {
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
             quit: false,
+            boot: true,
         };
+        // Before anything of ours is built, so the native taskbar has as little chance as
+        // possible to flash before Smooth's own bar carries itself in.
+        if a.st.cfg.general.replace_taskbar && !a.run.trial {
+            taskbar::hide();
+        }
         a.tidy();
         a.look();
         a.windows();
@@ -432,6 +440,13 @@ impl App {
                 let _ = s.refresh(&self.st, self.motion, &self.shown, topic::ALL);
             }
         }
+        // Now that the islands have something to carry, let the one-time startup entrance begin.
+        if std::mem::take(&mut self.boot) {
+            let (st, motion) = (&self.st, self.motion);
+            for s in &mut self.screens {
+                s.boot_in(st, motion);
+            }
+        }
         let wanted: Vec<String> = self.st.wanted.borrow_mut().drain().collect();
         self.take_off();
         if std::mem::take(&mut self.reveal) {
@@ -497,7 +512,10 @@ impl App {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
         }
-        let dance = self.visible && !self.game && playing && !self.motion.reduced && self.screens.iter().any(|s| s.has_wave());
+        // The Status island's live meter wants real levels any time there could be sound, not
+        // only while a wave is being watched; everything else still only dances while looked at.
+        let meter = self.st.cfg.bar.order.contains(&Island::Status) && !self.st.sound.muted;
+        let dance = self.visible && !self.game && !self.motion.reduced && (meter || (playing && self.screens.iter().any(|s| s.has_wave())));
         if dance != self.listening {
             self.listening = dance;
             if dance {
@@ -1141,9 +1159,12 @@ impl App {
         }
     }
     fn build(&mut self) -> Result<()> {
+        // Only the very first build of the run gets the startup entrance (actually set in motion
+        // once the islands exist to carry, in `refresh` below); a settings change or a monitor
+        // coming and going just rebuilds the bar as it already was.
         self.screens.clear();
         for m in self.monitors() {
-            self.screens.push(Overlay::new(&self.gfx, &self.st, &m)?);
+            self.screens.push(Overlay::new(&self.gfx, &self.st, &m, self.boot)?);
         }
         for s in &self.screens {
             crate::drop::accept(s.input);
