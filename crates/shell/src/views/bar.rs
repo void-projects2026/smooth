@@ -304,6 +304,27 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.sized(&format!("{}%", b.percent), "88%", 12.5, 400, c.dim);
                 }
             });
+            // A small pulsing equalizer for the real live system output level (`st.levels`, the
+            // same bands the media pill's wave already dances to). Clicking it opens the sound
+            // quick setting, which already lists every app's session with mute/volume control.
+            // Placed immediately before the clock: the EN/AR language indicator (added in a
+            // separate branch) goes right after this chunk, between it and "Home" below, so it
+            // ends up just to this icon's right and still left of the clock.
+            chunk(f, tr("Sound"), if st.sound.muted { tr("Muted").to_string() } else { percent(st.sound.volume) }, Act::Open(What::Quick(Quick::Sound)), &mut |f| {
+                f.add(16.0, |ui, r| {
+                    let c = ui.c;
+                    let v = ui.st.levels;
+                    const BARS: usize = 3;
+                    let gap = 2.0;
+                    let bw = (r.w - gap * (BARS as f32 - 1.0)) / BARS as f32;
+                    for (i, b) in v.iter().take(BARS).enumerate() {
+                        let lvl = if ui.st.sound.muted { 0.0 } else { b.clamp(0.0, 1.0) };
+                        let h = (r.h * lvl).max(3.0);
+                        let x = r.x + i as f32 * (bw + gap);
+                        ui.p.fill(rect(x, r.y + r.h - h, bw, h), 1.0, c.accent);
+                    }
+                });
+            });
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
                 f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
