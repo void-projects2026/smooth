@@ -28,7 +28,8 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
         }
         What::Widget(i) => match i {
             Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
-            Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
+            Island::System => (340.0, PAD * 2.0 + 30.0 + 3.0 * 92.0),
+            Island::Network => (260.0, PAD * 2.0 + 30.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
@@ -76,7 +77,11 @@ pub fn draw(ui: &mut Ui, w: &What) {
             top(ui, a, true);
         }
         Island::Cpu => {
-            title(ui, &mut a, tr("Processor"), "");
+            let mut head = a.cut_top(24.0);
+            ui.icon_button(head.cut_right(24.0).center(22.0, 22.0), g::RESTART, tr("Restart the PC"), Act::Session(Session::Restart));
+            head.cut_right(8.0);
+            ui.text(tr("Processor"), head, 15.0, 600, c.text);
+            a.cut_top(6.0);
             let mut r = a.cut_top(80.0);
             a.cut_top(12.0);
             ui.card(r);
@@ -91,24 +96,22 @@ pub fn draw(ui: &mut Ui, w: &What) {
         }
         Island::Network => {
             title(ui, &mut a, tr("Network"), if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name });
-            let r = a.cut_top(138.0);
-            a.cut_top(12.0);
-            ui.card(r);
-            let peak = st.traffic.iter().flat_map(|t| [t.0, t.1]).fold(64.0 * 1024.0, f32::max);
-            for (k, col) in [(0, c.accent), (1, c.good)] {
-                let mut h: Vec<f32> = st.traffic.iter().map(|t| if k == 0 { t.0 } else { t.1 } / peak).collect();
-                while h.len() < 60 {
-                    h.insert(0, 0.0);
-                }
-                ui.p.chart(r.inset(12.0, 16.0), &h, 2.0, col, k == 0);
-            }
-            ui.right(&speed(peak as f64), rect(r.x, r.y + 5.0, r.w - 10.0, 14.0), 10.5, 400, c.faint);
             for (r, (l, v, col)) in a.columns(2, 10.0).into_iter().zip([(tr("Download"), st.stats.down, c.accent), (tr("Upload"), st.stats.up, c.good)]) {
                 ui.card(r);
                 ui.p.circle(r.x + 17.0, r.y + 21.0, 4.0, col);
                 ui.text(l, rect(r.x + 28.0, r.y + 11.0, r.w - 34.0, 18.0), 12.0, 400, c.dim);
                 ui.text(&speed(v), rect(r.x + 14.0, r.y + 31.0, r.w - 20.0, 22.0), 15.0, 600, c.text);
             }
+        }
+        Island::System => {
+            title(ui, &mut a, tr("System"), "");
+            let s = &st.stats;
+            let mem = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
+            big(ui, &mut a, mem, &format!("{}: {} / {}", tr("Memory"), bytes(s.mem_used), bytes(s.mem_total)));
+            big(ui, &mut a, s.cpu, tr("Processor"));
+            let d = s.disks.first().cloned().unwrap_or_default();
+            let disk = if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 };
+            big(ui, &mut a, disk, &format!("{}: {} {}", tr("Disks"), bytes(d.free), tr("free")));
         }
         Island::Disk => {
             title(ui, &mut a, tr("Disks"), "");

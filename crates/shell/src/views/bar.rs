@@ -91,6 +91,10 @@ fn detail(st: &State, i: Island) -> String {
             DiskShows::Free => format!("{}: {} {}", d.letter, bytes(d.free), tr("free")),
             DiskShows::Activity => format!("{}: {} {}", d.letter, percent(d.busy), tr("active")),
         }),
+        Island::System => {
+            let mem = if s.mem_total > 0 { percent(s.mem_used as f32 / s.mem_total as f32) } else { String::new() };
+            format!("{} {}, {} {}, {} {}", tr("Memory"), mem, tr("Processor"), percent(s.cpu), tr("Disks"), s.disks.first().map_or(String::new(), |d| bytes(d.free)))
+        }
         Island::Network => format!("{} {}, {} {}", tr("Download"), speed(s.down), tr("Upload"), speed(s.up)),
         Island::Ai => {
             let all: Vec<_> = on_bar(st).map(|(p, w)| format!("{} {}", p.name, percent(st.cfg.ai.shown(w.used / 100.0)))).collect();
@@ -130,6 +134,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Memory => w("Memory"),
         Island::Cpu => w("Processor"),
         Island::Disk => w("Disks"),
+        Island::System => w("System"),
         Island::Network => w("Network"),
         Island::Ai => w("AI limits"),
         Island::Github => w("GitHub"),
@@ -284,31 +289,48 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.text(&degrees(st, w.temp), 13.0, 600, c.text);
                 });
             }
-            let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
-            chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
-                if !st.in_use.microphone.is_empty() {
-                    f.icon(g::MIC, 13.0, c.warn);
-                    f.gap(7.0);
-                }
-                if !st.in_use.camera.is_empty() {
-                    f.icon(g::CAMERA, 13.0, c.good);
-                    f.gap(7.0);
-                }
+            if !st.in_use.microphone.is_empty() || !st.in_use.camera.is_empty() {
+                chunk(f, tr("Privacy"), String::new(), Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
+                    if !st.in_use.microphone.is_empty() {
+                        f.icon(g::MIC, 13.0, c.warn);
+                        f.gap(7.0);
+                    }
+                    if !st.in_use.camera.is_empty() {
+                        f.icon(g::CAMERA, 13.0, c.good);
+                    }
+                });
+            }
+            let net_now = if st.net.name.is_empty() { tr("Not connected").to_string() } else { st.net.name.clone() };
+            chunk(f, tr("Network"), net_now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
                 f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim });
-                f.gap(8.0);
-                f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
-                if let Some(b) = &st.battery {
-                    f.gap(8.0);
+            });
+            chunk(f, tr("Screenshot"), String::new(), Act::Url("ms-screenclip:".into()), &mut |f| {
+                f.icon(g::PICTURE, 15.0, c.text);
+            });
+            if let Some(b) = &st.battery {
+                chunk(f, tr("Power"), format!("{}%", b.percent), Act::Toggle(What::Quick(Quick::Power)), &mut |f| {
                     f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
                     f.gap(3.0);
                     f.sized(&format!("{}%", b.percent), "88%", 12.5, 400, c.dim);
-                }
+                });
+            }
+            chunk(f, tr("Sound"), percent(st.sound.volume), Act::Toggle(What::Quick(Quick::Sound)), &mut |f| {
+                f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
             });
+            if !st.keyboard_lang.is_empty() {
+                chunk(f, tr("Keyboard language"), st.keyboard_lang.clone(), Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
+                    f.sized(&st.keyboard_lang.to_uppercase(), "AR", 12.5, 600, c.dim);
+                });
+            }
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
                 f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
                 f.gap(7.0);
                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+            });
+            let sun = (6..18).contains(&(minutes(st.now) / 60));
+            chunk(f, tr("Show desktop"), tr(if sun { "Day" } else { "Night" }).to_string(), Act::ShowDesktop, &mut |f| {
+                f.icon(if sun { g::SUN } else { g::NIGHT }, 14.0, c.dim);
             });
             f.gap(6.0);
             return;
@@ -358,12 +380,23 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
             }
         }
+        Island::System => {
+            let s = &st.stats;
+            let mem = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
+            gauge(f, mem, g::MEMORY);
+            f.gap(6.0);
+            gauge(f, s.cpu, g::CPU);
+            f.gap(6.0);
+            let d = s.disks.first().cloned().unwrap_or_default();
+            let disk = if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 };
+            gauge(f, disk, g::DISK);
+        }
         Island::Network => {
             for (glyph, v) in [('↓', st.stats.down), ('↑', st.stats.up)] {
-                f.text(&glyph.to_string(), 13.0, 600, c.accent);
-                f.gap(4.0);
-                f.sized(&speed(v), "88.8 MB/s", 12.5, 400, c.text);
-                f.gap(if glyph == '↓' { 8.0 } else { 0.0 });
+                f.text(&glyph.to_string(), 11.0, 600, c.accent);
+                f.gap(2.0);
+                f.sized(&speed(v), "9.9 MB/s", 10.5, 400, c.text);
+                f.gap(if glyph == '↓' { 6.0 } else { 0.0 });
             }
         }
         Island::Ai => {

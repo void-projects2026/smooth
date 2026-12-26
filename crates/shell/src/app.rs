@@ -22,7 +22,7 @@ use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
-use smooth_platform::{audio, keys, media, net, notify, power, taskbar, tray, util, wins};
+use smooth_platform::{audio, clicks, keys, media, net, notify, power, taskbar, tray, util, wins};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -107,6 +107,7 @@ pub struct Unsaved {
     pub own: bool,
     pub stash: bool,
     pub screen: bool,
+    pub net_history: bool,
 }
 
 /// Something is being started. Until its window comes, the keyboard stays where it was, and that may be
@@ -220,6 +221,8 @@ pub struct App {
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
     quit: bool,
+    /// Set until the first build of the bar: a one-time startup entrance, never again.
+    boot: bool,
 }
 
 pub fn file(name: &str) -> PathBuf {
@@ -242,6 +245,7 @@ impl App {
         st.own = store::load(&file("events.json"));
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
+        st.net_history = store::load(&file("net_history.json"));
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
@@ -310,7 +314,13 @@ impl App {
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
             quit: false,
+            boot: true,
         };
+        // Before anything of ours is built, so the native taskbar has as little chance as
+        // possible to flash before Smooth's own bar carries itself in.
+        if a.st.cfg.general.replace_taskbar && !a.run.trial {
+            taskbar::hide();
+        }
         a.tidy();
         a.look();
         a.windows();
@@ -430,6 +440,13 @@ impl App {
                 let _ = s.refresh(&self.st, self.motion, &self.shown, topic::ALL);
             }
         }
+        // Now that the islands have something to carry, let the one-time startup entrance begin.
+        if std::mem::take(&mut self.boot) {
+            let (st, motion) = (&self.st, self.motion);
+            for s in &mut self.screens {
+                s.boot_in(st, motion);
+            }
+        }
         let wanted: Vec<String> = self.st.wanted.borrow_mut().drain().collect();
         self.take_off();
         if std::mem::take(&mut self.reveal) {
@@ -461,7 +478,7 @@ impl App {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
         };
-        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
+        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::System | Island::Network);
         let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
@@ -495,7 +512,10 @@ impl App {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
         }
-        let dance = self.visible && !self.game && playing && !self.motion.reduced && self.screens.iter().any(|s| s.has_wave());
+        // The Status island's live meter wants real levels any time there could be sound, not
+        // only while a wave is being watched; everything else still only dances while looked at.
+        let meter = self.st.cfg.bar.order.contains(&Island::Status) && !self.st.sound.muted;
+        let dance = self.visible && !self.game && !self.motion.reduced && (meter || (playing && self.screens.iter().any(|s| s.has_wave())));
         if dance != self.listening {
             self.listening = dance;
             if dance {
@@ -910,11 +930,26 @@ impl App {
                 while st.traffic.len() > 60 {
                     st.traffic.pop_front();
                 }
+                // A delta since the last sample, so a reset of the adapter's own counters (a
+                // reconnect, say) cannot look like negative traffic or quietly lose the rest.
+                let total = (s.total_down, s.total_up);
+                let mut save_history = false;
+                if let Some((ld, lu)) = st.net_last_total {
+                    let delta = total.0.saturating_sub(ld) + total.1.saturating_sub(lu);
+                    let boot_at = smooth_platform::stats::boot_time(smooth_platform::util::now());
+                    st.net_history.sample(boot_at, delta);
+                    save_history = true;
+                }
+                st.net_last_total = Some(total);
                 st.stats = s;
                 if let Some(t) = top {
                     st.top = t;
                 }
                 self.dirty |= topic::STATS;
+                if save_history {
+                    self.unsaved.net_history = true;
+                    self.after(Tick::Save, 60_000);
+                }
             }
             Msg::Copied(c) => self.copied(c),
             Msg::Dragged => self.drag_on(),
@@ -1128,9 +1163,12 @@ impl App {
         }
     }
     fn build(&mut self) -> Result<()> {
+        // Only the very first build of the run gets the startup entrance (actually set in motion
+        // once the islands exist to carry, in `refresh` below); a settings change or a monitor
+        // coming and going just rebuilds the bar as it already was.
         self.screens.clear();
         for m in self.monitors() {
-            self.screens.push(Overlay::new(&self.gfx, &self.st, &m)?);
+            self.screens.push(Overlay::new(&self.gfx, &self.st, &m, self.boot)?);
         }
         for s in &self.screens {
             crate::drop::accept(s.input);
@@ -1197,6 +1235,12 @@ impl App {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
+        }
+        clicks::ON.store(on && g.click_effect, Relaxed);
+        if on && g.click_effect {
+            clicks::start();
+        } else {
+            clicks::stop();
         }
         if on && g.replace_taskbar {
             taskbar::hide();
@@ -1306,6 +1350,11 @@ impl App {
     /// Step aside on screens where something covers everything; let go of the keys during games.
     pub fn look_around(&mut self) {
         let front = wins::foreground();
+        let lang = wins::keyboard_lang();
+        if lang != self.st.keyboard_lang {
+            self.st.keyboard_lang = lang;
+            self.dirty |= topic::POWER;
+        }
         let mut covered: Vec<isize> = vec![];
         self.reached.clear();
         for s in &self.screens {
@@ -1566,7 +1615,7 @@ impl App {
                 self.st.screen_day = 0;
                 self.screen_time();
             }
-            What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::Network) => {
+            What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::System | Island::Network) => {
                 self.st.top.clear();
                 self.later(Tick::Stats, 0);
             }
@@ -2010,6 +2059,9 @@ impl App {
         }
         if u.screen {
             ok &= store::save(&file("screen.json"), &st.screen).is_ok();
+        }
+        if u.net_history {
+            ok &= store::save(&file("net_history.json"), &st.net_history).is_ok();
         }
         if !ok {
             // The disk may be full or busy; what is not written yet is not forgotten.

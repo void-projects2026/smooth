@@ -30,6 +30,10 @@ pub struct Stats {
     /// Bytes per second.
     pub down: f64,
     pub up: f64,
+    /// Bytes since the network adapter came up, which for a normal machine means since it was
+    /// last started or woken: the driver's own running counters, not anything this program keeps.
+    pub total_down: u64,
+    pub total_up: u64,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Process {
@@ -80,7 +84,16 @@ impl Sampler {
         self.net = Some((rx, tx, now));
         let mut disks = disks();
         self.activity(&mut disks);
-        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks, down, up }
+        Stats {
+            cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 },
+            mem_used: m.ullTotalPhys - m.ullAvailPhys,
+            mem_total: m.ullTotalPhys,
+            disks,
+            down,
+            up,
+            total_down: rx,
+            total_up: tx,
+        }
     }
 
     /// Partitions of one drive share its activity, as in Task Manager.
@@ -142,6 +155,12 @@ impl Sampler {
         out.truncate(n);
         out
     }
+}
+
+/// Seconds since 1970 at which Windows itself was last started or woken: now, minus how long
+/// `GetTickCount64` says it has been up.
+pub fn boot_time(now_unix_secs: i64) -> i64 {
+    now_unix_secs - (unsafe { GetTickCount64() } / 1000) as i64
 }
 
 fn traffic() -> (u64, u64) {

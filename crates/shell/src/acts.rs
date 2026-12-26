@@ -401,6 +401,12 @@ impl App {
                     util::run("explorer.exe", "", false);
                 }
             }),
+            Act::ShowDesktop => {
+                self.close(false);
+                for h in self.st.tasks.iter().flat_map(|t| &t.windows) {
+                    wins::minimize(*h);
+                }
+            }
         }
     }
 

@@ -99,6 +99,10 @@ pub enum Island {
     Memory,
     Cpu,
     Disk,
+    /// Memory, CPU and disk together, as small gauges side by side. The default now
+    /// uses this instead of the three separate islands above, which stay around only
+    /// so older configs that still name them keep loading.
+    System,
     Network,
     Ai,
     Github,
@@ -108,8 +112,21 @@ pub enum Island {
 }
 
 impl Island {
-    pub const ALL: &'static [Island] =
-        &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper, Island::Tray];
+    pub const ALL: &'static [Island] = &[
+        Island::Status,
+        Island::Pill,
+        Island::Apps,
+        Island::Memory,
+        Island::Cpu,
+        Island::Disk,
+        Island::System,
+        Island::Network,
+        Island::Ai,
+        Island::Github,
+        Island::ScreenTime,
+        Island::Wallpaper,
+        Island::Tray,
+    ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
@@ -143,6 +160,8 @@ pub struct General {
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
+    /// A short white flash around the pointer on every click, Mac-style.
+    pub click_effect: bool,
     pub clock: Clock,
     pub week_starts_monday: bool,
     pub welcomed: bool,
@@ -297,6 +316,7 @@ impl Default for General {
             alt_tab: true,
             media_keys: true,
             clips_key: true,
+            click_effect: true,
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,
@@ -324,7 +344,7 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
-            order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
+            order: vec![System, Status, Pill, Apps, Ai],
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
