@@ -249,12 +249,8 @@ impl Overlay {
             self.step_aside(st, motion, Side::Here, Some(self.ctx.w));
         }
     }
-    fn shadow(st: &State) -> f32 {
-        if st.pal.dark {
-            1.0
-        } else {
-            0.55
-        }
+    fn shadow(_st: &State) -> f32 {
+        0.0
     }
     /// Pixels of the window as units of the interface.
     pub fn point(&self, x: i32, y: i32) -> (f32, f32) {
