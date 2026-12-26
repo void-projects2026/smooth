@@ -74,15 +74,7 @@ fn paint(hwnd: HWND, t: f32) {
         let screen = GetDC(None);
         let mem = CreateCompatibleDC(Some(screen));
         let bmi = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: SIZE,
-                biHeight: -SIZE,
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            },
+            bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: SIZE, biHeight: -SIZE, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() },
             ..Default::default()
         };
         let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
@@ -92,7 +84,7 @@ fn paint(hwnd: HWND, t: f32) {
             let size = SIZE { cx: SIZE, cy: SIZE };
             let src = POINT { x: 0, y: 0 };
             let mut blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
-            let _ = UpdateLayeredWindow(hwnd, Some(screen), None, Some(&size), mem, Some(&src), COLORREF(0), Some(&blend), ULW_ALPHA);
+            let _ = UpdateLayeredWindow(hwnd, Some(screen), None, Some(&size), Some(mem), Some(&src), COLORREF(0), Some(&blend), ULW_ALPHA);
             SelectObject(mem, old);
             let _ = DeleteObject(bmp.into());
         }
