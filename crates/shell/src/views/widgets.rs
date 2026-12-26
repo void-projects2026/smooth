@@ -29,10 +29,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Widget(i) => match i {
             Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
             Island::System => (340.0, PAD * 2.0 + 30.0 + 3.0 * 92.0),
-            Island::Network => {
-                let hist = st.net_history.sessions.len().min(4);
-                (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0 + 10.0 + 20.0 + if hist > 0 { 4.0 + 16.0 + hist as f32 * 20.0 } else { 0.0 })
-            }
+            Island::Network => (260.0, PAD * 2.0 + 30.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
@@ -99,35 +96,11 @@ pub fn draw(ui: &mut Ui, w: &What) {
         }
         Island::Network => {
             title(ui, &mut a, tr("Network"), if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name });
-            let r = a.cut_top(138.0);
-            a.cut_top(12.0);
-            ui.card(r);
-            let peak = st.traffic.iter().flat_map(|t| [t.0, t.1]).fold(64.0 * 1024.0, f32::max);
-            for (k, col) in [(0, c.accent), (1, c.good)] {
-                let mut h: Vec<f32> = st.traffic.iter().map(|t| if k == 0 { t.0 } else { t.1 } / peak).collect();
-                while h.len() < 60 {
-                    h.insert(0, 0.0);
-                }
-                ui.p.chart(r.inset(12.0, 16.0), &h, 2.0, col, k == 0);
-            }
-            ui.right(&speed(peak as f64), rect(r.x, r.y + 5.0, r.w - 10.0, 14.0), 10.5, 400, c.faint);
             for (r, (l, v, col)) in a.columns(2, 10.0).into_iter().zip([(tr("Download"), st.stats.down, c.accent), (tr("Upload"), st.stats.up, c.good)]) {
                 ui.card(r);
                 ui.p.circle(r.x + 17.0, r.y + 21.0, 4.0, col);
                 ui.text(l, rect(r.x + 28.0, r.y + 11.0, r.w - 34.0, 18.0), 12.0, 400, c.dim);
                 ui.text(&speed(v), rect(r.x + 14.0, r.y + 31.0, r.w - 20.0, 22.0), 15.0, 600, c.text);
-            }
-            a.cut_top(10.0);
-            ui.text(&format!("{}: {}", tr("Since last start"), bytes(st.net_history.current.bytes)), a.cut_top(20.0), 12.5, 600, c.dim);
-            if !st.net_history.sessions.is_empty() {
-                a.cut_top(4.0);
-                ui.text(tr("Past sessions"), a.cut_top(16.0), 11.5, 600, c.faint);
-                for s in st.net_history.sessions.iter().rev().take(4) {
-                    let mut row = a.cut_top(20.0);
-                    let day = Date::of(smooth_platform::util::to_local(s.at));
-                    ui.right(&bytes(s.bytes), row.cut_right(90.0), 12.0, 600, c.dim);
-                    ui.text(&smooth_core::i18n::long_date(day), row, 12.0, 400, c.text);
-                }
             }
         }
         Island::System => {

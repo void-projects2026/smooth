@@ -403,7 +403,9 @@ impl App {
             }),
             Act::ShowDesktop => {
                 self.close(false);
-                util::thread("show-desktop", util::show_desktop);
+                for h in self.st.tasks.iter().flat_map(|t| &t.windows) {
+                    wins::minimize(*h);
+                }
             }
         }
     }

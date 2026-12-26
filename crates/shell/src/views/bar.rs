@@ -95,7 +95,7 @@ fn detail(st: &State, i: Island) -> String {
             let mem = if s.mem_total > 0 { percent(s.mem_used as f32 / s.mem_total as f32) } else { String::new() };
             format!("{} {}, {} {}, {} {}", tr("Memory"), mem, tr("Processor"), percent(s.cpu), tr("Disks"), s.disks.first().map_or(String::new(), |d| bytes(d.free)))
         }
-        Island::Network => format!("{} {}, {} {}, {}: {}", tr("Download"), speed(s.down), tr("Upload"), speed(s.up), tr("Since last start"), bytes(st.net_history.current.bytes)),
+        Island::Network => format!("{} {}, {} {}", tr("Download"), speed(s.down), tr("Upload"), speed(s.up)),
         Island::Ai => {
             let all: Vec<_> = on_bar(st).map(|(p, w)| format!("{} {}", p.name, percent(st.cfg.ai.shown(w.used / 100.0)))).collect();
             let what = if st.cfg.ai.count == Count::Left && !all.is_empty() { format!("{} ", tr("Left:")) } else { String::new() };
@@ -314,30 +314,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.sized(&format!("{}%", b.percent), "88%", 12.5, 400, c.dim);
                 });
             }
-            // A small pulsing equalizer for the real live system output level (`st.levels`, the
-            // same bands the media pill's wave already dances to). Clicking it opens the sound
-            // quick setting, which already lists every app's session with mute/volume control.
-            // This replaces the old plain volume icon as the bar's sound control. Placed right
-            // before the EN/AR language indicator, which sits right before the clock: live-audio
-            // icon -> language -> clock.
-            chunk(f, tr("Sound"), if st.sound.muted { tr("Muted").to_string() } else { percent(st.sound.volume) }, Act::Open(What::Quick(Quick::Sound)), &mut |f| {
-                f.add(16.0, |ui, r| {
-                    let c = ui.c;
-                    let v = ui.st.levels;
-                    const BARS: usize = 3;
-                    let gap = 2.0;
-                    let bw = (r.w - gap * (BARS as f32 - 1.0)) / BARS as f32;
-                    for (i, b) in v.iter().take(BARS).enumerate() {
-                        let lvl = if ui.st.sound.muted { 0.0 } else { b.clamp(0.0, 1.0) };
-                        let h = (r.h * lvl).max(3.0);
-                        let x = r.x + i as f32 * (bw + gap);
-                        ui.p.fill(rect(x, r.y + r.h - h, bw, h), 1.0, c.accent);
-                    }
-                });
+            chunk(f, tr("Sound"), percent(st.sound.volume), Act::Toggle(What::Quick(Quick::Sound)), &mut |f| {
+                f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
             });
             if !st.keyboard_lang.is_empty() {
                 chunk(f, tr("Keyboard language"), st.keyboard_lang.clone(), Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
-                    f.sized(&st.keyboard_lang, "AR", 12.5, 600, c.dim);
+                    f.sized(&st.keyboard_lang.to_uppercase(), "AR", 12.5, 600, c.dim);
                 });
             }
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
@@ -411,13 +393,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         Island::Network => {
             for (glyph, v) in [('↓', st.stats.down), ('↑', st.stats.up)] {
-                f.text(&glyph.to_string(), 13.0, 600, c.accent);
-                f.gap(4.0);
-                f.sized(&speed(v), "88.8 MB/s", 12.5, 400, c.text);
-                f.gap(if glyph == '↓' { 8.0 } else { 0.0 });
+                f.text(&glyph.to_string(), 11.0, 600, c.accent);
+                f.gap(2.0);
+                f.sized(&speed(v), "9.9 MB/s", 10.5, 400, c.text);
+                f.gap(if glyph == '↓' { 6.0 } else { 0.0 });
             }
-            f.gap(8.0);
-            f.sized(&bytes(st.net_history.current.bytes), "888.8 GB", 12.0, 400, c.dim);
         }
         Island::Ai => {
             let mut any = false;
