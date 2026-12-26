@@ -13,8 +13,10 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 const SIZE: i32 = 180;
 const HALF: i32 = SIZE / 2;
-const MS: f32 = 320.0;
+const MS: f32 = 530.0;
 const TIMER: usize = 1;
+/// Four dashes, equally spaced, clustered over the pointer's upper-left (in degrees, 0° = right, 90° = down).
+const ANGLES: [f32; 4] = [195.0, 225.0, 255.0, 285.0];
 
 static THREAD: AtomicU32 = AtomicU32::new(0);
 /// Whether a click should flash at all; the hook stays installed either way.
@@ -25,18 +27,19 @@ thread_local! {
     static START: Cell<Option<Instant>> = const { Cell::new(None) };
 }
 
-/// A `SIZE`×`SIZE` premultiplied BGRA frame: six short dashes, further out and fainter as `t` grows.
+/// A `SIZE`×`SIZE` premultiplied BGRA frame: four short dashes over the upper-left, further out
+/// and fainter as `t` grows, each along its own radial direction.
 fn frame(t: f32) -> Vec<u8> {
     let mut buf = vec![0u8; (SIZE * SIZE * 4) as usize];
     let fade = 1.0 - t;
     if fade <= 0.0 {
         return buf;
     }
-    let r = 14.0 + 30.0 * t;
-    let len = 15.0 - 5.0 * t;
+    let r = 14.0 + 24.0 * t;
+    let len = 13.0 - 4.0 * t;
     let (cx, cy) = (HALF as f32, HALF as f32);
-    for i in 0..6 {
-        let a = i as f32 * std::f32::consts::PI / 3.0;
+    for deg in ANGLES {
+        let a = deg.to_radians();
         let (dx, dy) = (a.cos(), a.sin());
         line(&mut buf, cx + dx * r, cy + dy * r, cx + dx * (r + len), cy + dy * (r + len), fade);
     }
@@ -83,7 +86,7 @@ fn paint(hwnd: HWND, t: f32) {
             let old = SelectObject(mem, bmp.into());
             let size = SIZE { cx: SIZE, cy: SIZE };
             let src = POINT { x: 0, y: 0 };
-            let mut blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+            let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
             let _ = UpdateLayeredWindow(hwnd, Some(screen), None, Some(&size), Some(mem), Some(&src), COLORREF(0), Some(&blend), ULW_ALPHA);
             SelectObject(mem, old);
             let _ = DeleteObject(bmp.into());
